@@ -1,0 +1,32 @@
+# Hermes config — auto-generated from .env via `make generate-hermes-config`
+# Do not edit manually. Re-run the Makefile target after changing .env.
+
+model:
+  provider: custom
+  default: {{ LLM_MODEL }}
+  base_url: http://{{ HOST }}:{{ PORT }}/v1
+  api_key: {{ LLM_APIKEY }}
+  api_mode: chat_completions
+  max_tokens: {{ max_tokens }}
+  context_length: {{ LLM_MAX_CONTEXT }}
+
+terminal:
+  backend: docker
+  cwd: "/workspace"
+
+  docker_image: "nikolaik/python-nodejs:python3.11-nodejs20"
+
+  # Host dir -> container dir
+  docker_volumes:
+    - "{{ workspace_absolute }}:/workspace"
+
+  # Avoid root-owned files on macOS host
+  docker_run_as_host_user: true
+
+  # Keep the container/workspace persistent across Hermes restarts
+  container_persistent: true
+  docker_persist_across_processes: true
+
+  timeout: 300
+  container_cpu: 0
+  container_memory: 0

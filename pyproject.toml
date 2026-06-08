@@ -1,0 +1,9 @@
+[project]
+name = "litellm-proxy-scripts"
+version = "0.1.0"
+description = "Helper scripts for the LiteLLM local proxy"
+requires-python = ">=3.10"
+dependencies = [
+    "jinja2",
+    "python-dotenv",
+]
