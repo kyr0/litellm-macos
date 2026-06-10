@@ -3,3 +3,5 @@ logs/
 .env
 .venv/
 test_results/
+node_modules/
+.hermes-venv/

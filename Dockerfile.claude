@@ -1,0 +1,50 @@
+# Custom Claude Code image with preseeded config and safe field-merge entrypoint.
+# Based on official docker/sandbox-templates:claude-code-docker base image.
+# Copies ~/.claude (skills + config) into the container user home directory.
+
+# Stage 1: Build tools on Ubuntu (sandbox image has read-only RUN filesystem).
+FROM ubuntu:22.04 AS builder
+
+WORKDIR /tmp/build
+
+# Install ripgrep, curl, ca-certificates, and unzip (required by bun installer).
+RUN apt-get update && apt-get install -y --no-install-recommends ripgrep curl ca-certificates unzip && \
+    rm -rf /var/lib/apt/lists/*
+
+# Install bun 1.3.9 (pinned) for package management.
+RUN curl -fsSL https://bun.sh/install | bash -s "bun-v1.3.9" && \
+    cp /root/.bun/bin/bun /usr/local/bin/bun
+
+# Install RTK globally using bun, then copy all global node_modules.
+# Bun stores globals under ~/.bun/install/global/<version>/node_modules.
+RUN /usr/local/bin/bun install -g rtk && \
+    BUN_GLOBAL=$(find /root/.bun/install/global -maxdepth 1 -type d | head -1) && \
+    cp -a "$BUN_GLOBAL/node_modules" /tmp/build/node_modules
+
+# Stage 2: Final image.
+FROM docker/sandbox-templates:claude-code-docker
+
+# Copy ripgrep from builder.
+COPY --from=builder /usr/bin/rg /usr/local/bin/rg
+
+# Copy bun from builder so it's available at runtime.
+COPY --from=builder /usr/local/bin/bun /usr/local/bin/bun
+
+# Copy all global node_modules (RTK + deps) to the sandbox image's Node.js global path.
+COPY --from=builder /tmp/build/node_modules /usr/local/lib/node_modules
+
+# Install rtk wrapper that invokes RTK directly via the sandbox image's node.
+COPY --chmod=0755 scripts/rtk-wrapper.sh /usr/local/bin/rtk
+
+# Copy local .claude directory into the container user home.
+# This shares skills, settings, and other config with the container.
+COPY --chown=1000:1000 .claude-home /home/ubuntu/.claude
+
+# Install entrypoint script that safely patches Claude settings via Python.
+COPY --chmod=0755 scripts/claude-entrypoint.sh /usr/local/bin/claude-entrypoint.sh
+
+# Install PreToolUse hook that prints every Bash/PowerShell command to transcript.
+COPY --chmod=0755 scripts/show-shell-command.sh /home/ubuntu/.claude/hooks/show-shell-command.sh
+
+ENTRYPOINT ["claude-entrypoint.sh"]
+CMD ["claude"]

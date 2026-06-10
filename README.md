@@ -127,14 +127,16 @@ make health
 | `make setup-hermes` | Install Hermes CLI and run `hermes doctor` |
 | `make generate-hermes-config` | Generate `~/.hermes/config.yaml` from `.env` |
 | `make hermes-setup` | Install Hermes + generate config in one step |
-| `make hermes-start` | Start Hermes chat connected to LiteLLM proxy |
+| `make hermes` | Start Hermes chat connected to LiteLLM proxy |
 
 ### Claude Code
 
 | Command | Description |
 |---|---|
 | `make setup-claude` | Install Claude Code CLI |
-| `make start-claude` | Start Claude Code connected to LiteLLM proxy |
+| `make build-claude` | Build custom Claude Code Docker image with preseeded config |
+| `make build-claude CLAUDE_DIR=./test-workspace/.claude` | Build using a custom `.claude` dir (default: `~/.claude`) |
+| `make claude` | Start Claude Code connected to LiteLLM proxy |
 
 ## Use with Hermes
 
@@ -148,7 +150,7 @@ make hermes-setup
 make generate-hermes-config
 
 # Start a chat session
-make hermes-start
+make hermes
 ```
 
 Hermes will connect to your local LiteLLM proxy using the model, host, port, and API key from `.env`.
@@ -161,9 +163,17 @@ Connect Claude Code to your local LiteLLM proxy via the Anthropic-compatible gat
 # Install Claude Code
 make setup-claude
 
+# (Optional) Build custom Docker image with preseeded ~/.claude config and skills.
+# This shares your local .claude directory (skills, settings) into the container
+# and applies safe per-field Python merges for settings.json and .claude.json.
+make build-claude  # uses ~/.claude by default
+make build-claude CLAUDE_DIR=./test-workspace/.claude  # use a different .claude dir
+
 # Start Claude Code (uses LLM_MODEL, HOST, PORT, LITELLM_MASTER_KEY from .env)
-make start-claude
-make start-claude DIR=./test-workspace  # specify custom workspace directory
+# Automatically uses custom image if built, otherwise falls back to official image.
+make claude
+make claude ./test-workspace  # specify custom workspace directory
+make claude DIR=./test-workspace  # or use DIR= syntax
 ```
 
 ## Firecrawl

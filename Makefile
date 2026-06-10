@@ -3,7 +3,7 @@ SHELL := /bin/bash
 ENV_FILE ?= .env
 CONFIG ?= config.yaml
 
-.PHONY: start stop restart status health test logs clean db-start db-stop db-status db-clean db-setup db-migrate e2e-test e2e-voice e2e-image e2e-video e2e-audio setup-claude start-claude setup-hermes generate-hermes-config hermes-setup hermes-start hermes-containers
+.PHONY: start stop restart status health test logs clean db-start db-stop db-status db-clean db-setup db-migrate e2e-test e2e-voice e2e-image e2e-video e2e-audio setup-claude build-claude claude setup-hermes setup-hermes-full generate-hermes-config hermes hermes-containers
 
 models:
 	@ENV_FILE="$(ENV_FILE)" bash -lc '\
@@ -310,24 +310,27 @@ setup-claude:
 	curl -fsSL https://claude.ai/install.sh | bash; \
 	echo "Claude Code installed"
 
-# Start Claude Code connected to LiteLLM proxy (usage: make start-claude DIR=/path/to/project)
-# If DIR is not given, defaults to WORKSPACE_DIR from .env
-start-claude:
-	@ENV_FILE="$(ENV_FILE)" bash -lc '\
+# Build custom Claude Code Docker image with preseeded ~/.claude config.
+# Usage: make build-claude CLAUDE_DIR=path/to/.claude  (defaults to ~/.claude)
+build-claude:
+	@CLAUDE_DIR="$(CLAUDE_DIR)" bash -lc '\
 		set -euo pipefail; \
-		if [[ -f "$$ENV_FILE" ]]; then set -a; source "$$ENV_FILE"; set +a; fi; \
-		HOST="$${HOST:-127.0.0.1}"; \
-		PORT="$${PORT:-4000}"; \
-		MODEL="$${LLM_MODEL:-Qwen3.6-27B-FP8}"; \
-		KEY="$${LITELLM_MASTER_KEY:-local-dev-key}"; \
-		TARGET_DIR="$${DIR:-$${WORKSPACE_DIR:-.}}"; \
-		if [[ ! -d "$$TARGET_DIR" ]]; then echo "Directory not found: $$TARGET_DIR"; exit 1; fi; \
-		export ANTHROPIC_BASE_URL="http://$$HOST:$$PORT"; \
-		export ANTHROPIC_AUTH_TOKEN="$$KEY"; \
-		export CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1; \
-		echo "Starting Claude Code in $$TARGET_DIR with model $$MODEL..."; \
-		cd "$$TARGET_DIR" && claude --model "$$MODEL"; \
+		CLAUDE_DIR="$${CLAUDE_DIR:-$$HOME/.claude}"; \
+		if [[ ! -d "$$CLAUDE_DIR" ]]; then echo "Claude config dir not found: $$CLAUDE_DIR"; exit 1; fi; \
+		echo "Building custom Claude Code image from $$CLAUDE_DIR..."; \
+		rm -rf .claude-home; \
+		cp -R "$$CLAUDE_DIR" .claude-home; \
+		docker build -f Dockerfile.claude -t claude-code-custom .; \
+		rm -rf .claude-home; \
+		echo "Built claude-code-custom image" \
 	'
+
+# Start Claude Code in Docker connected to LiteLLM proxy (usage: make claude [DIR])
+# DIR can be passed positionally (make claude ./test-workspace) or as DIR= (make claude DIR=./test-workspace)
+# If DIR is not given, defaults to WORKSPACE_DIR from .env
+# Uses custom claude-code-custom image if it exists, otherwise falls back to official image.
+claude:
+	@bash scripts/claude.sh $(MAKEOVERRIDES)
 
 ##
 # Hermes
@@ -360,11 +363,11 @@ generate-hermes-config:
 	'
 
 # Convenience: install Hermes + generate config
-hermes-setup: setup-hermes generate-hermes-config
+setup-hermes-full: setup-hermes generate-hermes-config
 	@echo "Hermes is ready. Proxy at http://127.0.0.1:4000/v1"
 
 # Start Hermes chat connected to LiteLLM proxy
-hermes-start:
+hermes:
 	@ENV_FILE="$(ENV_FILE)" bash -lc '\
 		set -euo pipefail; \
 		if [[ -f "$$ENV_FILE" ]]; then set -a; source "$$ENV_FILE"; set +a; fi; \
@@ -372,7 +375,7 @@ hermes-start:
 		echo "Starting Hermes chat with model $$MODEL..."; \
 		hermes chat --provider custom --model "$$MODEL"; \
 	'
-	
+
 # List Hermes containers with label hermes-agent=1
 hermes-containers:
 	@docker ps -a \
